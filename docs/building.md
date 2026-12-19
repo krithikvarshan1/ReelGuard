@@ -34,15 +34,7 @@ To back up an existing key, run `.\tools\Sign-Release.ps1 -BackupPath 'E:\ReelGu
 
 ## Install
 
-Transfer your signed APK to your phone and open it in Files, or use the following commands after authorizing your own computer for USB debugging. Adjust the path if you signed with Android Studio.
-
-```sh
-adb devices
-adb install -r app/build/outputs/apk/release/ReelGuard.apk
-adb shell am start -n dev.reelguard/.MainActivity
-```
-
-Use `adb -s SERIAL` if multiple devices are attached. Disable USB debugging or permission to install unknown apps when you are done. Open the [setup guide](guide.md) to configure Strict Mode.
+Only install a release you trust and can verify. If Android or Google Play Protect blocks the installation, stop and keep protection on. A valid signature cannot guarantee a Play Protect decision. See the [distribution checklist](distribution.md) for bundle signing and review steps. After installation, open the [setup guide](guide.md) to configure Strict Mode.
 
 **Switching from a debug build or a different key** requires uninstalling the previous app first. Deactivate optional Device Admin first if necessary. This erases settings, counters, timers and history. Arrange for your trusted person to set up the new installation. Keep the signing key for future in-place upgrades.
 

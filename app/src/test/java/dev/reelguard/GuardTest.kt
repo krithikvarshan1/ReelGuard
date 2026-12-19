@@ -7,6 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuardTest {
+    @Test fun slowNavigationHasABoundedGracePeriodOutsideScrolls() {
+        assertFalse(ScanPolicy.expired(149, 45, true))
+        assertTrue(ScanPolicy.expired(150, 3, true))
+        assertFalse(ScanPolicy.expired(449, 13, false))
+        assertTrue(ScanPolicy.expired(150, 14, false))
+        assertTrue(ScanPolicy.expired(450, 1, false))
+    }
+
+    @Test fun neverSendBackTwiceDuringASlowViewerExit() {
+        assertFalse(ScanPolicy.canExit(true, 1, 1800))
+        assertFalse(ScanPolicy.canExit(false, 1, 419))
+        assertTrue(ScanPolicy.canExit(false, 1, 420))
+        assertFalse(ScanPolicy.canExit(false, 2, 2000))
+        assertTrue(ScanPolicy.canExit(false, 0, 800))
+    }
+
     private val start = Moment(1000, 100, 1)
     private fun after(ms: Long) = start.copy(elapsed = start.elapsed + ms)
     private val screen = Box(0, 0, 1080, 2400)

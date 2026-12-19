@@ -9,7 +9,7 @@ Include the affected commit or version, Android version, permissions enabled, ex
 ## Trust boundaries
 
 - Accessibility can read screen content and interact with apps. Review the source and signing identity before enabling it. The Instagram package filter limits the events the service requests.
-- The overlay permission allows windows above other apps. ReelGuard uses small touch targets and a counter during Instagram sessions. Removal can lag briefly during transitions.
+- Touch overlays require separate in-app opt-in and a connected Accessibility service. They use Android accessibility windows, which can intercept touches. ReelGuard confines them to detected Instagram controls, the configured edge and a non-interactive counter. Removal can lag briefly during transitions. Withdrawing consent stops detection and clears overlays. Revoke the Android service grant in Settings to fully disconnect it.
 - Device Admin is optional and declares no device policies. It can be deactivated through Android Settings. Strict Mode controls the in-app pause. It cannot enforce removal restrictions against the device owner.
 - No network permission or analytics are included. Local history is stored in app-private preferences and is erased when app data is cleared. It is not a tamper-proof audit log.
 - Keep the Android signing key and its backups outside the repository. Do not enable Accessibility on unfamiliar builds.

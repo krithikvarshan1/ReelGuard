@@ -1,10 +1,9 @@
 package dev.reelguard
 
-import android.content.Context
+import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -15,7 +14,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal class OverlayManager(
-    private val context: Context,
+    private val context: AccessibilityService,
     private val onAttempt: () -> Unit
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
@@ -74,7 +73,6 @@ internal class OverlayManager(
     }
 
     fun show(screen: Box, result: InstagramSelectors.Result, width: Int, value: Int) {
-        if (!Settings.canDrawOverlays(context)) return clear()
         count(value)
         pill.measure(0, 0)
         val left = screen.centerX - pill.measuredWidth / 2
@@ -108,7 +106,7 @@ internal class OverlayManager(
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         val params = WindowManager.LayoutParams(box.width, box.height,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT)
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT)
         // Accessibility bounds use physical left, even in RTL layouts.
         params.gravity = Gravity.TOP or Gravity.LEFT
         params.x = box.left

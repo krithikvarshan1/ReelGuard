@@ -24,7 +24,7 @@ class StrictTests : Instrumentation() {
         val code = try {
             check(testPrefs.edit().clear().commit())
             runChecks(sandbox)
-            result.putString("stream", "PASS · credential, wait, approval, lock, history, touch filtering and Keystore")
+            result.putString("stream", "PASS · consent, overlays, credential, wait, approval, lock, history, touch filtering and Keystore")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             result.putString("stream", failure.stackTraceToString())
@@ -40,9 +40,19 @@ class StrictTests : Instrumentation() {
         fun advance(ms: Long) { time = time.copy(wall = time.wall + ms, elapsed = time.elapsed + ms) }
         val store = GuardStore(context) { time }
         val guard = UnlockManager(store)
+        store.setAccess(true, true)
+        check(!store.consented && !store.overlaysEnabled)
         val key = "only for emulator tests".toCharArray()
         guard.setup(key, 48, Night(zone = ZoneOffset.UTC))
         check(guard.configured && guard.hours == 48)
+        check(!store.consented && !store.overlaysEnabled)
+        store.setAccess(true, false)
+        check(store.consented && !store.overlaysEnabled)
+        store.setAccess(true, true)
+        check(GuardStore(context).overlaysEnabled)
+        store.setAccess(true, false)
+        check(store.consented && !store.overlaysEnabled)
+        store.setAccess(true, true)
         check(!store.prefs.all.values.contains(String(key)))
         val salt = android.util.Base64.decode(store.prefs.getString("salt", null), 0)
         val tag = android.util.Base64.decode(store.prefs.getString("hash", null), 0)
@@ -50,6 +60,9 @@ class StrictTests : Instrumentation() {
         check(!Credential.derive(key, salt).contentEquals(tag))
         check(!guard.changeEdge(0))
         check(guard.submit(key, false) == Outcome.SAVED)
+        store.setAccess(false, true)
+        check(!store.consented && !store.overlaysEnabled)
+        check(guard.state().phase == Phase.WAITING)
         check(guard.submit(key, true) == Outcome.EXPIRED)
         advance(48 * HOUR)
         val reopened = UnlockManager(GuardStore(context) { time })

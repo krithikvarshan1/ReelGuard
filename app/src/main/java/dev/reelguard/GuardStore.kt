@@ -15,6 +15,15 @@ internal class GuardStore(context: Context, private val clock: (() -> Moment)? =
 
     val edgeDp get() = prefs.getInt("edge", 8).coerceIn(0, 24)
 
+    // Old installations must see the disclosure before their first scan too.
+    val consented get() = prefs.contains("hash") && prefs.getBoolean(CONSENT, false)
+    val overlaysEnabled get() = consented && prefs.getBoolean(OVERLAYS, false)
+
+    fun setAccess(agree: Boolean, overlays: Boolean) {
+        val enabled = agree && prefs.contains("hash")
+        prefs.edit().putBoolean(CONSENT, enabled).putBoolean(OVERLAYS, enabled && overlays).apply()
+    }
+
     // Only internal event labels are stored. No credentials, node data or messages.
     val history get() = prefs.getString("history", "").orEmpty().lineSequence()
         .filter { it.isNotEmpty() }.toList()
@@ -24,7 +33,11 @@ internal class GuardStore(context: Context, private val clock: (() -> Moment)? =
         prefs.edit().putString("history", entries.joinToString("\n")).apply()
     }
 
-    private companion object { val historyLock = Any() }
+    companion object {
+        private val historyLock = Any()
+        const val CONSENT = "accessibilityConsentV1"
+        const val OVERLAYS = "touchOverlays"
+    }
 
     val session get() = prefs.getInt("session", 0)
     val today get() = total(LocalDate.now().toEpochDay())

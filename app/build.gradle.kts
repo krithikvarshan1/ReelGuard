@@ -11,8 +11,8 @@ android {
         applicationId = "dev.reelguard"
         testInstrumentationRunner = "dev.reelguard.StrictTests"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 4
+        targetSdk = 36
+        versionCode = 5
         versionName = "Strict Mode"
     }
     buildTypes {

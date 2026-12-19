@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">ReelGuard</string>
     <string name="instagram_package" translatable="false">com.instagram.android</string>
-    <string name="service_description">Checks the active Instagram window for the Reels viewer and goes back or selects Home. With overlay access, blocks the Reels tab and a narrow swipe area. No data leaves your phone.</string>
+    <string name="service_description">After you agree in ReelGuard, checks Instagram controls and selects Home or Back when the Reels viewer appears. Optional overlays block the Reels tab and swipe edge and show a counter. Processing stays on your phone.</string>
     <string name="counter">Blocked attempts: %1$d</string>
     <string name="admin_description">Adds a reminder before deactivation. Deactivate in Android’s Device admin apps before uninstalling. No screen lock, password or wipe policies.</string>
     <string name="admin_warning">You chose this extra step to avoid impulsive removal. Deactivating makes ReelGuard easier to uninstall. You can still continue.</string>

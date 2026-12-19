@@ -32,6 +32,6 @@ jobs:
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - name: Run JVM tests, lint and assemble the unsigned release
-        run: ./gradlew --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+        run: ./gradlew --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
       - name: Compile device tests and the optional synthetic feed
         run: ./gradlew --no-daemon --console=plain -PperformanceTests :app:assembleDebugAndroidTest :app:compileBenchmarkKotlin :fixture:assembleDebug

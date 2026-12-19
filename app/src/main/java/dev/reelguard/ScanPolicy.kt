@@ -7,6 +7,16 @@ package dev.reelguard
 internal object ScanPolicy {
     const val SETTLE_MS = 220L
 
+    // Give the first few navigation nodes time to arrive on a busy device.
+    // Never extend the budget for a deep feed or for ordinary scrolling.
+    fun expired(elapsed: Long, visited: Int, scrolling: Boolean): Boolean =
+        elapsed >= 150 && (scrolling || visited >= 14 || elapsed >= 450)
+
+    // A successful global Back is asynchronous. Repeating it during an exit
+    // animation can also close the feed. Retry only a rejected dispatch.
+    fun canExit(sent: Boolean, attempts: Int, sinceAction: Long) =
+        !sent && attempts < 2 && sinceAction >= 420
+
     fun vertical(dx: Int, dy: Int, maxX: Int, maxY: Int): Boolean =
         if (dx == 0 && dy == 0) maxY > 0 && maxX <= 0
         else kotlin.math.abs(dy.toLong()) > kotlin.math.abs(dx.toLong())

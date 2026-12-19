@@ -15,7 +15,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 
 internal object ProtectionMonitor {
@@ -49,12 +48,12 @@ internal object ProtectionMonitor {
         if (!prefs.contains("hash")) return
         val admin = adminOverride ?: GuardAdminReceiver.enabled(context)
         val previouslyActive = prefs.getBoolean("adminActive", false)
-        val access = accessibility(context)
-        val overlays = Settings.canDrawOverlays(context)
+        val access = store.consented && accessibility(context)
+        val overlays = store.overlaysEnabled
         val alerts = notifications(context)
         val missing = listOfNotNull(
             "Accessibility".takeUnless { access },
-            "Display over other apps".takeUnless { overlays }
+            "Touch overlays".takeIf { access && !overlays }
         ).joinToString(", ")
         val previous = prefs.getString("missing", null)
         if (admin != previouslyActive) store.log(if (admin) "Device Admin enabled" else "Device Admin disabled")
@@ -65,7 +64,7 @@ internal object ProtectionMonitor {
             .putBoolean("alerts", alerts).apply()
 
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (missing.isEmpty()) manager.cancel(ALERT)
+        if (missing.isEmpty() || !store.consented) manager.cancel(ALERT)
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED) return
         if (!alerts) return
@@ -85,7 +84,7 @@ internal object ProtectionMonitor {
             // Respect dismissal. Remind again on a new change or the next day.
             val last = prefs.getLong("alertAt", 0)
             val now = System.currentTimeMillis()
-            if (missing.isNotEmpty() && (previous != missing || now - last >= 24 * HOUR || now < last ||
+            if (store.consented && missing.isNotEmpty() && (previous != missing || now - last >= 24 * HOUR || now < last ||
                     !prefs.getBoolean("sent", false))) {
                 reminder(ALERT, "Review access · $missing")
                 prefs.edit().putLong("alertAt", now).putBoolean("sent", true).apply()

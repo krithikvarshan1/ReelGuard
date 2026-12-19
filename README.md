@@ -8,7 +8,7 @@
 
 **ReelGuard** helps you use Instagram Home without getting pulled into the full-screen Reels viewer. It runs locally on Android 8.0 and later, with no internet permission, analytics or account sign-in of its own.
 
-[Build and install](docs/building.md) · [Setup guide](docs/guide.md) · [Security](SECURITY.md) · [Test results](REVIEW.md) · [Contributing](CONTRIBUTING.md)
+[Build and install](docs/building.md) · [Setup guide](docs/guide.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Test results](REVIEW.md) · [Contributing](CONTRIBUTING.md)
 
 ## What happens in Instagram?
 
@@ -47,12 +47,16 @@ On Windows, use `.\gradlew.bat` instead of `./gradlew`. The release build is uns
 
 | Access | Purpose |
 | --- | --- |
-| Accessibility | Detects the viewer and exits it. Events are filtered to `com.instagram.android`. |
-| Display over other apps | Covers the Reels tab and edge zone and draws the counter. |
+| Accessibility | With in-app consent and Android authorization, detects the viewer and exits it. Events are filtered to `com.instagram.android`. |
+| Touch overlays · optional | The connected Accessibility service covers the Reels tab and edge zone and draws the counter. No separate “Display over other apps” permission is requested. |
 | Notifications · optional | Reminds you when a protection layer is disabled. |
 | Device Admin · optional | Adds a deactivation warning. It requests no lock, password or wipe policies. |
 
 Accessibility is powerful. Review the [security policy](SECURITY.md) before granting access. The app stores a device-bound passphrase verifier, counters, preferences and up to 100 local history events. It does not log accessibility trees.
+
+**Upgrading from build 4?** Open ReelGuard, review Accessibility use and choose whether to enable touch overlays. Existing timers and local settings carry over on a same-key upgrade. Until you consent, detection stays off, even if Android reconnects the service.
+
+If Play Protect blocks an install, leave protection on and stop the installation. See [Google’s explanation](https://developers.google.com/android/play-protect/warning-dev-guidance) and the [distribution checklist](docs/distribution.md).
 
 ## Compatibility
 

@@ -1,12 +1,17 @@
 # Run from your own Windows account. Build :app:assembleRelease first.
 [CmdletBinding()]
-param([switch] $Initialize, [string] $BackupPath)
+param(
+    [switch] $Initialize,
+    [string] $BackupPath,
+    [switch] $IncludeBundle,
+    [string] $BuildDirectory = (Join-Path $PSScriptRoot '..\app\build')
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Security
 $directory = Join-Path $env:USERPROFILE 'AppData\Local\ReelGuard\Signing'
 $store = Join-Path $directory 'release.p12'
 $wrapped = Join-Path $directory 'password.dpapi'
-$apkDir = Join-Path $PSScriptRoot '..\app\build\outputs\apk\release'
+$apkDir = Join-Path $BuildDirectory 'outputs\apk\release'
 $unsigned = Join-Path $apkDir 'app-release-unsigned.apk'
 $signed = Join-Path $apkDir 'ReelGuard.apk'
 $signer = Join-Path $env:ANDROID_HOME 'build-tools\35.0.0\apksigner.bat'
@@ -54,6 +59,18 @@ try {
     if (!(Test-Path -LiteralPath $unsigned)) { throw 'Build :app:assembleRelease first.' }
     & $signer sign --ks $store --ks-type PKCS12 --ks-key-alias reelguard --ks-pass env:REELGUARD_P12_PASSWORD --v4-signing-enabled false --out $signed $unsigned
     if ($LASTEXITCODE -ne 0) { throw 'Signing failed.' }
+    if ($IncludeBundle) {
+        $bundleDir = Join-Path $BuildDirectory 'outputs\bundle\release'
+        $bundle = Join-Path $bundleDir 'app-release.aab'
+        $output = Join-Path $bundleDir 'ReelGuard.aab'
+        if (!(Test-Path -LiteralPath $bundle)) { throw 'Build :app:bundleRelease first.' }
+        $jarSigner = Join-Path $env:JAVA_HOME 'bin\jarsigner.exe'
+        & $jarSigner -keystore $store -storetype PKCS12 -storepass:env REELGUARD_P12_PASSWORD -signedjar $output $bundle reelguard
+        if ($LASTEXITCODE -ne 0) { throw 'Bundle signing failed.' }
+        & $jarSigner -verify $output
+        if ($LASTEXITCODE -ne 0) { throw 'Bundle signature verification failed.' }
+        Write-Output "Verified $output"
+    }
 } finally {
     [Array]::Clear($raw, 0, $raw.Length)
     $env:REELGUARD_P12_PASSWORD = $null

@@ -4,6 +4,7 @@ package dev.reelguard
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -48,18 +49,37 @@ class ReelGuardService : AccessibilityService() {
     private var urgentPending = false
     private var lastAction = -2000L
     private var attempts = 0
+    private var exitSent = false
     private var clearSince = -1L
     private var paused = false
+    private var active = false
+    private val accessChange = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == GuardStore.CONSENT || key == GuardStore.OVERLAYS) {
+            refreshAccess()
+        }
+    }
+
+    private fun refreshAccess() {
+        active = connected && store.consented
+        if (!active) {
+            // Cancel queued work and invalidate any in-flight snapshot before returning.
+            leave()
+        } else {
+            if (!store.overlaysEnabled) overlays.clear()
+            schedule(urgent = true)
+        }
+    }
 
     override fun onServiceConnected() {
         connected = true
+        store.prefs.registerOnSharedPreferenceChangeListener(accessChange)
         ProtectionMonitor.check(this)
         if (!foreground) store.leave()
-        schedule(urgent = true)
+        refreshAccess()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (!connected || event.packageName?.toString() != instagram) return
+        if (!active || event.packageName?.toString() != instagram) return
         val kind = event.eventType
         if (kind == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
             eventClass = event.className?.toString().orEmpty()
@@ -81,7 +101,7 @@ class ReelGuardService : AccessibilityService() {
     // All scheduling state is main-thread confined. Only one reader task and one
     // pending deadline can exist, even during flings and rapid layout changes.
     private fun schedule(urgent: Boolean = false) {
-        if (!connected || paused) return
+        if (!active || paused) return
         val now = SystemClock.uptimeMillis()
         urgentPending = urgentPending || urgent
         val settle = ScanPolicy.defer(homeVisible, urgentPending, now, lastVertical)
@@ -98,14 +118,14 @@ class ReelGuardService : AccessibilityService() {
     private val inspect = Runnable {
         pendingAt = Long.MAX_VALUE
         urgentPending = false
-        if (connected && !scanning) inspectWindow()
+        if (active && !scanning) inspectWindow()
     }
 
     // Only Instagram events are subscribed. While active, probe the root package
     // without walking its descendants. Stop completely on exit or screen off.
     private val watchdog = object : Runnable {
         override fun run() {
-            if (!foreground || !connected || scanning) return
+            if (!foreground || !active || scanning) return
             if (paused && unlock.state().phase != Phase.PAUSED) {
                 paused = false
                 schedule(urgent = true)
@@ -124,9 +144,9 @@ class ReelGuardService : AccessibilityService() {
                 val present = root != null
                 root?.recycle()
                 main.post {
-                    if (token != generation || !connected || scanning) return@post
+                    if (token != generation || !active || scanning) return@post
                     if (!present) leave()
-                    else if (attempts == 1) schedule()
+                    else if (attempts == 1 && !exitSent) schedule()
                     else armWatchdog()
                 }
             }
@@ -139,7 +159,7 @@ class ReelGuardService : AccessibilityService() {
     }
 
     private fun activeRoot(probe: Boolean = false): AccessibilityNodeInfo? {
-        if (!power.isInteractive) return null
+        if (!store.consented || !power.isInteractive) return null
         val root = try {
             if (probe && Build.VERSION.SDK_INT >= 33) getRootInActiveWindow(0)
             else rootInActiveWindow
@@ -151,6 +171,7 @@ class ReelGuardService : AccessibilityService() {
 
     private fun inspectWindow() {
         lastScan = SystemClock.uptimeMillis()
+        val scrolling = lastScan - lastScroll < 250
         val type = eventClass
         eventClass = ""
         val token = generation
@@ -161,7 +182,7 @@ class ReelGuardService : AccessibilityService() {
             val window = root?.windowId
             val isPaused = root != null && unlock.state().phase == Phase.PAUSED
             val snapshot = try {
-                if (root == null || isPaused) null else readWindow(root, type, token)
+                if (root == null || isPaused) null else readWindow(root, type, token, scrolling)
             } catch (_: IllegalStateException) {
                 null // A virtual view disappeared during traversal.
             } finally { root?.recycle() }
@@ -172,7 +193,7 @@ class ReelGuardService : AccessibilityService() {
             main.post {
                 scanning = false
                 try {
-                    if (!connected || token != generation) return@post
+                    if (!active || token != generation || !store.consented) return@post
                     if (current == null) return@post leave()
                     if (!foreground) {
                         foreground = true
@@ -183,6 +204,7 @@ class ReelGuardService : AccessibilityService() {
                         overlays.clear()
                         pendingAt = Long.MAX_VALUE
                         attempts = 0
+                        exitSent = false
                     } else if (!same) {
                         overlays.clear()
                         schedule(urgent = true)
@@ -191,7 +213,7 @@ class ReelGuardService : AccessibilityService() {
                     armWatchdog()
                 } finally {
                     snapshot?.home?.recycle()
-                    if (pendingAt != Long.MAX_VALUE && connected) {
+                    if (pendingAt != Long.MAX_VALUE && active) {
                         main.removeCallbacks(inspect)
                         main.postAtTime(inspect, pendingAt)
                     }
@@ -203,7 +225,7 @@ class ReelGuardService : AccessibilityService() {
     private data class Snapshot(val screen: Box, val result: InstagramSelectors.Result,
                                 val home: AccessibilityNodeInfo?)
 
-    private fun readWindow(root: AccessibilityNodeInfo, type: String, token: Int): Snapshot? {
+    private fun readWindow(root: AccessibilityNodeInfo, type: String, token: Int, scrolling: Boolean): Snapshot? {
         val rect = Rect()
         fun bounds(node: AccessibilityNodeInfo): Box {
             node.getBoundsInScreen(rect)
@@ -213,9 +235,9 @@ class ReelGuardService : AccessibilityService() {
         if (screen.width <= 0 || screen.height <= 0) return null
         val scan = InstagramSelectors.Scan(screen, type)
         var remaining = 350
-        val deadline = SystemClock.uptimeMillis() + 150
+        val started = SystemClock.uptimeMillis()
         fun finished() = remaining <= 0 || token != generation || scan.decisive ||
-            SystemClock.uptimeMillis() >= deadline
+            ScanPolicy.expired(SystemClock.uptimeMillis() - started, 350 - remaining, scrolling)
         var home: AccessibilityNodeInfo? = null
         fun visit(node: AccessibilityNodeInfo, parent: InstagramSelectors.Parent, depth: Int,
                   ancestor: AccessibilityNodeInfo?) {
@@ -263,20 +285,27 @@ class ReelGuardService : AccessibilityService() {
         homeVisible = !result.viewer && result.homeSelected && result.tab != null
         if (!result.viewer) {
             if (clearSince < 0) clearSince = now
-            if (now - clearSince > 250 || now - lastAction > 900) attempts = 0
-            overlays.show(snapshot.screen, result, store.edgeDp, store.session)
+            if (now - clearSince > 250 || now - lastAction > 900) {
+                attempts = 0
+                exitSent = false
+            }
+            if (store.overlaysEnabled) overlays.show(snapshot.screen, result, store.edgeDp, store.session)
+            else overlays.clear()
             return
         }
         overlays.clear()
-        if (clearSince >= 0 && now - clearSince > 250) attempts = 0
+        if (clearSince >= 0 && now - clearSince > 250) {
+            attempts = 0
+            exitSent = false
+        }
         clearSince = -1
         // One count per encounter. Bound retries so a stale selector cannot loop Back.
-        if (attempts >= 2 || now - lastAction < 420) return
+        if (!ScanPolicy.canExit(exitSent, attempts, now - lastAction)) return
         val clicked = !result.homeSelected && snapshot.home?.refresh() == true && trustedHome(snapshot.home) &&
             snapshot.home.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        val sent = clicked || performGlobalAction(GLOBAL_ACTION_BACK)
+        exitSent = clicked || performGlobalAction(GLOBAL_ACTION_BACK)
         lastAction = now
-        if (sent && attempts == 0) record()
+        if (exitSent) record()
         attempts++
     }
 
@@ -298,22 +327,28 @@ class ReelGuardService : AccessibilityService() {
         if (foreground) store.leave()
         foreground = false
         attempts = 0
+        exitSent = false
         clearSince = -1
         eventClass = ""
     }
 
     override fun onInterrupt() = leave()
 
-    override fun onUnbind(intent: Intent?): Boolean {
+    private fun disconnect() {
+        store.prefs.unregisterOnSharedPreferenceChangeListener(accessChange)
+        active = false
         connected = false
         leave()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        disconnect()
         ProtectionMonitor.check(this)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        connected = false
-        leave()
+        disconnect()
         worker.shutdown()
         super.onDestroy()
     }

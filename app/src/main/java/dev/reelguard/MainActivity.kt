@@ -63,7 +63,7 @@ class MainActivity : AppCompatActivity() {
     private val mint = Color.rgb(224, 241, 231)
     private lateinit var scroll: ScrollView
     private lateinit var body: LinearLayout
-    private enum class Page { SETUP, ACCESS, DASHBOARD, REQUEST, CONFIRM, HISTORY }
+    private enum class Page { SETUP, ACCESS, DISCLOSURE, PRIVACY, DASHBOARD, REQUEST, CONFIRM, HISTORY }
     private var page = Page.SETUP
     private var busy = false
     private var resumed = false
@@ -72,7 +72,8 @@ class MainActivity : AppCompatActivity() {
     private var lastPhase = Phase.LOCKED
     private var wasNight = false
     private var accessState = false
-    private val ready get() = ReelGuardService.connected && Settings.canDrawOverlays(this)
+    private val detecting get() = ReelGuardService.connected && store.consented
+    private val ready get() = detecting && store.overlaysEnabled
     private val battery get() = getSystemService(PowerManager::class.java)
         .isIgnoringBatteryOptimizations(packageName)
 
@@ -162,6 +163,8 @@ class MainActivity : AppCompatActivity() {
         when (next) {
             Page.SETUP -> credentials(true)
             Page.ACCESS -> permissions()
+            Page.DISCLOSURE -> disclosure()
+            Page.PRIVACY -> privacy()
             Page.DASHBOARD -> dashboard()
             Page.REQUEST -> credentials(false)
             Page.CONFIRM -> credentials(false, confirming = true)
@@ -244,6 +247,7 @@ class MainActivity : AppCompatActivity() {
             else -> "Start ${unlock.hours}-hour wait"
         })
         val cancel = if (setup) null else body.button("Cancel", false) { render(Page.DASHBOARD) }
+        if (setup) body.button("Privacy policy", false) { render(Page.PRIVACY) }
         action.setOnClickListener {
             if (busy) return@setOnClickListener
             if (setup && bed == wake) {
@@ -301,25 +305,70 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun disclosure() {
+        body.line("How ReelGuard uses Accessibility", 26, ink, true, 20)
+        body.line("Android can give this service access to sensitive screen content and let it act on your behalf.", 16, ink)
+        val notice = card()
+        notice.line("What it reads", 18, ink, true, 0)
+        notice.line("ReelGuard checks the active app and reads Instagram control labels, IDs, positions and selection state. It uses these to recognize Reels and detect when you leave Instagram.", 15, muted)
+        notice.line("What it does", 18, ink, true, 16)
+        notice.line("When the Reels viewer appears, ReelGuard selects Home or presses Back. Optional overlays intercept touches on the Reels tab and swipe edge and show a counter.", 15, muted)
+        notice.line("What stays on your phone", 18, ink, true, 16)
+        notice.line("Screen content is processed in memory and never saved or shared. Only counts, settings and activity history are kept for this feature. You can withdraw consent here or disable the service in Android Settings.", 15, muted)
+        body.button(if (ReelGuardService.connected) "Agree and start detection" else "Agree and open Accessibility") {
+            store.setAccess(true, store.overlaysEnabled)
+            ProtectionMonitor.check(this)
+            render(Page.ACCESS)
+            if (!ReelGuardService.connected) settings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
+        body.button("Decline", false) { render(Page.ACCESS) }
+    }
+
+    private fun privacy() {
+        body.line("ReelGuard privacy policy", 26, ink, true, 20)
+        body.line("ReelGuard runs offline. It has no ads, tracking or account. The developer receives no app data.", 16, muted)
+        val policy = card()
+        policy.line("Screen access", 18, ink, true, 0)
+        policy.line("With consent, Accessibility checks the active app and Instagram controls to exit Reels. Optional overlays handle tab and edge touches. Screen content and touch coordinates are never stored or shared.", 15, muted)
+        policy.line("Local data", 18, ink, true, 16)
+        policy.line("App storage holds a passphrase verifier, settings, timers, counters, permission status and the last 100 history entries. Clear app data or uninstall to delete them. Android controls Accessibility, notifications and optional Device Admin. Deactivate admin before uninstalling.", 15, muted)
+        policy.line("Contact the maintainer at github.com/krithikvarshan1/ReelGuard/security. Never send your passphrase or private screen content.", 15, muted)
+        body.button("Back") { render(if (unlock.configured) Page.ACCESS else Page.SETUP) }
+    }
+
     private fun permissions() {
         body.line(if (ready) "Review access" else "Finish protection", 29, ink, true, 24)
         body.line("ReelGuard works locally. Android controls access and removal.", 16, muted)
         val service = card()
         service.line("1   Accessibility", 19, ink, true, 0)
-        service.line("Finds the Instagram viewer and returns to Home or goes back. Choose ReelGuard under installed services.", 15, muted)
-        if (Build.VERSION.SDK_INT >= 33 && !ReelGuardService.connected) {
-            service.line("If Android blocks access, first review the app you installed. In Settings → Apps → ReelGuard, open ⋮ → Allow restricted settings and confirm. Then return to Accessibility.", 14, muted)
-            service.button("Open app info", false) { settings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }
+        service.line("Finds the Reels viewer and returns to Home or goes back. Detection needs your consent here and Android’s permission.", 15, muted)
+        if (!store.consented) {
+            service.button("Review Accessibility use") { render(Page.DISCLOSURE) }
+        } else {
+            service.button(if (detecting) "Connected · Review in Settings" else "Open Accessibility",
+                !detecting) { settings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+            service.button("Withdraw consent", false) {
+                store.setAccess(false, false)
+                ProtectionMonitor.check(this)
+                render(Page.ACCESS)
+            }
         }
-        service.button(if (ReelGuardService.connected) "Connected · Review" else "Open Accessibility",
-            !ReelGuardService.connected) { settings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+        if (!store.consented && ReelGuardService.connected) {
+            service.line("Detection is off. You can also disconnect the service in Android Settings.", 14, muted)
+            service.button("Review in Android Settings", false) { settings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+        }
         val overlay = card()
-        overlay.line("2   Display over other apps", 19, ink, true, 0)
-        overlay.line("Covers the Reels button, intercepts touches on a narrow edge and shows your session count.", 15, muted)
-        val allowed = Settings.canDrawOverlays(this)
-        overlay.button(if (allowed) "Allowed · Review" else "Allow overlays", !allowed) {
-            settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true)
-        }
+        overlay.line("2   Touch overlays", 19, ink, true, 0)
+        overlay.line("Uses the Accessibility service to cover the Reels tab, intercept every touch starting in the narrow swipe strip and show your session count. Viewer detection works without overlays.", 15, muted)
+        if (store.consented) {
+            val allowed = store.overlaysEnabled
+            overlay.button(if (allowed) "Turn off overlays" else "Enable overlays", !allowed) {
+                store.setAccess(true, !allowed)
+                ProtectionMonitor.check(this)
+                render(Page.ACCESS)
+            }
+        } else overlay.line("Review Accessibility use first.", 14, muted)
+        body.button("Privacy policy", false) { render(Page.PRIVACY) }
         optionalAccess()
         batteryCard()
         body.button(if (ready) "Done" else "View dashboard anyway", ready) { render(Page.DASHBOARD) }
@@ -374,7 +423,7 @@ class MainActivity : AppCompatActivity() {
         summary.line(when {
             paused -> "Protection paused"
             ready -> "Protection on"
-            ReelGuardService.connected -> "Partial protection"
+            detecting -> "Partial protection"
             else -> "Protection off"
         }, 21, lime, true, 0)
         counter = summary.line(store.today.toString(), 58, Color.WHITE, true, 14)
@@ -404,8 +453,8 @@ class MainActivity : AppCompatActivity() {
         }
         val access = card()
         access.line("Protection layers", 18, ink, true, 0)
-        access.line("Viewer detection   ·   " + if (ReelGuardService.connected) "Connected" else "Off", 15, muted)
-        access.line("Touch overlays   ·   " + if (Settings.canDrawOverlays(this)) "Allowed" else "Off", 15, muted)
+        access.line("Viewer detection   ·   " + if (detecting) "Connected" else "Off", 15, muted)
+        access.line("Touch overlays   ·   " + if (ready) "On" else "Off", 15, muted)
         access.line("Device Admin   ·   " + if (GuardAdminReceiver.enabled(this)) "Active" else "Optional, off", 15, muted)
         access.line("Reminders   ·   " + if (ProtectionMonitor.notifications(this)) "Allowed" else "Off", 15, muted)
         access.button("Review permissions", false) { render(Page.ACCESS) }

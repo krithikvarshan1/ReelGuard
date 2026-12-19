@@ -19,7 +19,7 @@ if ($manifest -match 'android:(debuggable|testOnly).*0xffffffff|E: profileable|E
 }
 $permissions = & $aapt dump permissions $Apk
 if ($LASTEXITCODE -ne 0) { throw 'Permission inspection failed' }
-$allowed = @('android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.HIDE_OVERLAY_WINDOWS',
+$allowed = @('android.permission.HIDE_OVERLAY_WINDOWS',
     'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED',
     'dev.reelguard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION')
 foreach ($line in $permissions) {
