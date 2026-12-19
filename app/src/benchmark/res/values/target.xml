@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Guard benchmark</string>
+    <string name="instagram_package" translatable="false">dev.reelguard.fixture</string>
+</resources>

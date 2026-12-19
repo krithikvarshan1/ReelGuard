@@ -1,0 +1,4 @@
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Voluntary removal warning only. No lock, wipe or password policies. -->
+    <uses-policies />
+</device-admin>

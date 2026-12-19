@@ -1,0 +1,41 @@
+name: Bug report
+description: Report missed Reels, unintended blocking, or another reproducible issue.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security concern, use [the security policy](https://github.com/krithikvarshan1/ReelGuard/security/policy).
+        Keep private messages, account names, passphrases, screenshots of your feed and raw device logs out of public issues.
+  - type: input
+    id: environment
+    attributes:
+      label: Device and versions
+      description: Include phone model, Android version, ReelGuard commit or build, Instagram version and language.
+    validations:
+      required: true
+  - type: dropdown
+    id: entry
+    attributes:
+      label: Where did the problem occur?
+      options:
+        - Home feed
+        - Reels tab
+        - Direct messages
+        - Explore or profile
+        - Stories or carousels
+        - ReelGuard setup or dashboard
+        - Another screen
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: Include navigation mode, edge width and whether Accessibility and overlay access are active.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
